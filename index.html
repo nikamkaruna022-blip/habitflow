@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#0F172A"/>
+  <title>HabitFlow</title>
+  <link rel="manifest" href="manifest.json"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+
+  <!-- ✅ Supabase SDK — just one script tag, no npm needed -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#0F172A;--surface:#1E293B;--surface2:#263345;--border:#334155;
+      --teal:#2DD4BF;--teal-dim:#134e4a;--amber:#F59E0B;--amber-dim:#451a03;
+      --lavender:#818CF8;--lav-dim:#1e1b4b;
+      --text:#F1F5F9;--text2:#94A3B8;--text3:#64748B;
+      --red:#F87171;--green:#4ADE80;
+      --radius:12px;--radius-sm:8px;
+    }
+    body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh;display:flex;flex-direction:column;max-width:680px;margin:0 auto}
+
+    /* ── AUTH SCREEN ── */
+    #authScreen{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px;gap:24px}
+    .auth-logo{font-size:60px;animation:pulse 2s ease-in-out infinite}
+    @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+    .auth-title{font-size:30px;font-weight:700;color:var(--teal);letter-spacing:-0.5px;text-align:center}
+    .auth-sub{font-size:14px;color:var(--text2);text-align:center;line-height:1.6;max-width:280px}
+    .auth-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;width:100%;max-width:360px}
+    .auth-box h3{font-size:16px;font-weight:600;margin-bottom:18px;color:var(--text)}
+    .auth-tabs{display:flex;gap:0;margin-bottom:20px;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+    .auth-tab{flex:1;padding:9px;text-align:center;font-size:13px;cursor:pointer;color:var(--text2);border:none;background:transparent}
+    .auth-tab.active{background:var(--teal);color:#0F172A;font-weight:600}
+    .field{margin-bottom:14px}
+    .field label{display:block;font-size:12px;color:var(--text2);margin-bottom:5px}
+    .field input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 13px;color:var(--text);font-size:14px;outline:none}
+    .field input:focus{border-color:var(--teal)}
+    .auth-btn{width:100%;padding:12px;border-radius:var(--radius-sm);border:none;background:var(--teal);color:#0F172A;font-size:15px;font-weight:600;cursor:pointer;margin-top:4px}
+    .auth-btn:hover{opacity:0.9}
+    .auth-btn:disabled{opacity:0.5;cursor:not-allowed}
+    .auth-err{font-size:12px;color:var(--red);margin-top:10px;text-align:center;min-height:16px}
+
+    /* ── SETUP BANNER ── */
+    #setupBanner{display:none;background:#1a0a00;border:2px solid var(--amber);border-radius:var(--radius);padding:20px;margin:20px;text-align:center}
+    #setupBanner h3{color:var(--amber);font-size:16px;margin-bottom:10px}
+    #setupBanner p{color:var(--text2);font-size:13px;line-height:1.7}
+    #setupBanner code{background:var(--bg);color:var(--teal);padding:2px 6px;border-radius:4px;font-size:12px}
+
+    /* ── APP ── */
+    #appShell{display:none;flex-direction:column;flex:1}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+    .logo{font-size:17px;font-weight:700;color:var(--teal)}
+    .user-info{display:flex;align-items:center;gap:8px}
+    .user-email{font-size:11px;color:var(--text3);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .sync-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+    .sync-dot.syncing{background:var(--amber);animation:blink 0.8s ease-in-out infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+    .signout-btn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:11px;cursor:pointer;padding:4px 9px}
+    .signout-btn:hover{color:var(--red);border-color:var(--red)}
+    #offline-banner{display:none;background:var(--amber-dim);color:var(--amber);text-align:center;padding:7px;font-size:12px}
+    .content{flex:1;overflow-y:auto;padding:0 16px 80px}
+
+    /* ── HERO ── */
+    .streak-hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin:14px 0;display:flex;align-items:center;gap:16px}
+    .streak-flame{font-size:44px;animation:pulse 2s ease-in-out infinite}
+    .streak-num{font-size:40px;font-weight:700;color:var(--amber);line-height:1}
+    .streak-sub{font-size:12px;color:var(--text3);margin-top:3px}
+    .streak-right{margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:4px}
+    .completion-ring{position:relative;width:68px;height:68px}
+    .ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--teal)}
+
+    /* ── HABITS ── */
+    .sec-hdr{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}
+    .sec-hdr h2{font-size:15px;font-weight:600}
+    .add-btn{background:var(--teal);color:#0F172A;border:none;border-radius:var(--radius-sm);padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer}
+    .habits-list{display:flex;flex-direction:column;gap:10px}
+    .habit-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:13px 14px;display:flex;align-items:center;gap:11px;transition:border-color 0.2s}
+    .habit-card.done{border-color:var(--teal);background:linear-gradient(135deg,var(--surface),rgba(45,212,191,0.05))}
+    .habit-icon{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+    .habit-name{font-size:14px;font-weight:500;margin-bottom:2px}
+    .habit-meta{font-size:11px;color:var(--text3);display:flex;align-items:center;gap:7px}
+    .streak-badge{background:var(--amber-dim);color:var(--amber);border-radius:20px;padding:2px 7px;font-size:10px;font-weight:600}
+    .check-btn{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text3);transition:all 0.2s;flex-shrink:0}
+    .check-btn:hover{border-color:var(--teal);color:var(--teal)}
+    .check-btn.checked{background:var(--teal);border-color:var(--teal);color:#0F172A}
+    .del-btn{background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;font-size:14px;opacity:0.5}
+    .del-btn:hover{color:var(--red);opacity:1}
+    .week-dots{display:flex;gap:3px;margin-top:4px}
+    .week-dot{width:7px;height:7px;border-radius:50%;background:var(--border)}
+    .week-dot.done{background:var(--teal)}
+    .week-dot.today{background:var(--amber)}
+
+    /* ── ANALYTICS ── */
+    .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+    .stat-box{background:var(--surface2);border-radius:var(--radius-sm);padding:12px;text-align:center}
+    .stat-val{font-size:20px;font-weight:700;display:block;line-height:1.1;margin-bottom:3px}
+    .stat-lbl{font-size:10px;color:var(--text3);display:block}
+    .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:15px;margin-bottom:12px}
+    .chart-title{font-size:12px;color:var(--text2);margin-bottom:12px;font-weight:500}
+
+    /* ── REMINDERS ── */
+    .reminder-card{background:var(--lav-dim);border:1px solid var(--lavender);border-radius:var(--radius);padding:13px 15px;margin-bottom:10px;display:flex;align-items:center;gap:11px}
+    .toggle-sw{width:42px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;transition:background 0.2s;flex-shrink:0}
+    .toggle-sw.on{background:var(--teal)}.toggle-sw.off{background:var(--border)}
+    .toggle-knob{position:absolute;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left 0.2s}
+    .toggle-sw.on .toggle-knob{left:21px}.toggle-sw.off .toggle-knob{left:3px}
+
+    /* ── NAV ── */
+    .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:680px;background:var(--surface);border-top:1px solid var(--border);display:flex;z-index:100}
+    .nav-btn{flex:1;padding:11px 0 9px;background:none;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--text3);font-size:10px}
+    .nav-btn.active{color:var(--teal)}
+    .nav-icon{font-size:20px}
+
+    /* ── MODAL ── */
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:flex-end;justify-content:center;z-index:200;opacity:0;pointer-events:none;transition:opacity 0.2s}
+    .modal-bg.open{opacity:1;pointer-events:all}
+    .modal{background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;padding:22px 18px 30px;width:100%;max-width:680px;transform:translateY(100%);transition:transform 0.3s cubic-bezier(.4,0,.2,1)}
+    .modal-bg.open .modal{transform:translateY(0)}
+    .modal h3{font-size:16px;font-weight:600;margin-bottom:18px}
+    .form-row{margin-bottom:14px}
+    .form-row label{display:block;font-size:12px;color:var(--text2);margin-bottom:5px}
+    .form-row input,.form-row select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 13px;color:var(--text);font-size:14px;outline:none}
+    .form-row input:focus,.form-row select:focus{border-color:var(--teal)}
+    .emoji-grid{display:flex;flex-wrap:wrap;gap:7px}
+    .emoji-opt{width:38px;height:38px;border-radius:var(--radius-sm);background:var(--surface2);border:2px solid transparent;font-size:19px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .emoji-opt.sel{border-color:var(--teal)}
+    .modal-actions{display:flex;gap:10px;margin-top:18px}
+    .btn-cancel{flex:1;padding:11px;border-radius:var(--radius-sm);border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;font-size:14px}
+    .btn-save{flex:2;padding:11px;border-radius:var(--radius-sm);border:none;background:var(--teal);color:#0F172A;cursor:pointer;font-size:14px;font-weight:600}
+
+    /* ── MISC ── */
+    .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-80px);background:var(--teal);color:#0F172A;border-radius:20px;padding:9px 18px;font-size:13px;font-weight:600;transition:transform 0.3s;z-index:400;pointer-events:none}
+    .toast.show{transform:translateX(-50%) translateY(0)}
+    .empty-state{text-align:center;padding:40px 20px;color:var(--text3)}
+    .empty-icon{font-size:44px;margin-bottom:10px}
+    .view{display:none}.view.active{display:block}
+    .spinner{text-align:center;padding:40px;color:var(--text3);font-size:14px}
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     SETUP BANNER (shown if not configured)
+══════════════════════════════════════ -->
+<div id="setupBanner">
+  <h3>⚙️ One-time setup needed</h3>
+  <p>
+    Open <code>index.html</code> in a text editor and replace<br>
+    <code>YOUR_SUPABASE_URL</code> and <code>YOUR_SUPABASE_ANON_KEY</code><br>
+    with your values from supabase.com → Project Settings → API.<br><br>
+    See <code>README.md</code> for the full 5-minute setup guide.
+  </p>
+</div>
+
+<!-- ══════════════════════════════════════
+     AUTH SCREEN
+══════════════════════════════════════ -->
+<div id="authScreen">
+  <div class="auth-logo">🔥</div>
+  <div class="auth-title">HabitFlow</div>
+  <div class="auth-sub">Sign in to sync your habits across all your devices</div>
+
+  <div class="auth-box">
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="showTab('login')">Sign in</button>
+      <button class="auth-tab" id="tabSignup" onclick="showTab('signup')">Sign up</button>
+    </div>
+
+    <!-- Sign In -->
+    <div id="formLogin">
+      <div class="field"><label>Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
+      <div class="field"><label>Password</label><input type="password" id="loginPass" placeholder="••••••••"></div>
+      <button class="auth-btn" id="loginBtn" onclick="signIn()">Sign in</button>
+      <div class="auth-err" id="loginErr"></div>
+    </div>
+
+    <!-- Sign Up -->
+    <div id="formSignup" style="display:none">
+      <div class="field"><label>Email</label><input type="email" id="signupEmail" placeholder="you@email.com"></div>
+      <div class="field"><label>Password (min 6 chars)</label><input type="password" id="signupPass" placeholder="••••••••"></div>
+      <button class="auth-btn" id="signupBtn" onclick="signUp()">Create account</button>
+      <div class="auth-err" id="signupErr"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     APP SHELL
+══════════════════════════════════════ -->
+<div id="appShell">
+  <div id="offline-banner">📶 You're offline — changes saved locally</div>
+
+  <div class="topbar">
+    <div class="logo">🔥 HabitFlow</div>
+    <div style="font-size:12px;color:var(--text2)" id="dateLabel"></div>
+    <div class="user-info">
+      <div class="sync-dot" id="syncDot"></div>
+      <div class="user-email" id="userEmail"></div>
+      <button class="signout-btn" onclick="doSignOut()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- TODAY -->
+    <div class="view active" id="viewToday">
+      <div class="streak-hero">
+        <div class="streak-flame">🔥</div>
+        <div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:3px">Best streak</div>
+          <div class="streak-num" id="bestStreak">0</div>
+          <div class="streak-sub">days in a row</div>
+        </div>
+        <div class="streak-right">
+          <div class="completion-ring">
+            <canvas id="ringChart" width="68" height="68"></canvas>
+            <div class="ring-label" id="ringLabel">0%</div>
+          </div>
+          <div style="font-size:10px;color:var(--text3);margin-top:2px">today</div>
+        </div>
+      </div>
+      <div class="sec-hdr">
+        <h2>Today's habits</h2>
+        <button class="add-btn" onclick="openModal()">+ Add</button>
+      </div>
+      <div class="habits-list" id="habitsList"><div class="spinner">Loading…</div></div>
+    </div>
+
+    <!-- ANALYTICS -->
+    <div class="view" id="viewAnalytics">
+      <div class="stats-row">
+        <div class="stat-box"><span class="stat-val" id="aSTotal" style="color:var(--teal)">0</span><span class="stat-lbl">habits</span></div>
+        <div class="stat-box"><span class="stat-val" id="aSDone" style="color:var(--amber)">0</span><span class="stat-lbl">done today</span></div>
+        <div class="stat-box"><span class="stat-val" id="aSRate" style="color:var(--lavender)">0%</span><span class="stat-lbl">7-day rate</span></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Completions — last 14 days</div>
+        <div style="position:relative;height:175px"><canvas id="lineChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Per-habit completion rate</div>
+        <div style="position:relative;height:210px"><canvas id="barChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- REMINDERS -->
+    <div class="view" id="viewReminders">
+      <div class="sec-hdr"><h2>Reminders</h2></div>
+      <div id="remindersList"></div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:15px;margin-top:10px;font-size:12px;color:var(--text3);line-height:1.7">
+        <strong style="color:var(--text2);display:block;margin-bottom:4px">⚡ How reminders work</strong>
+        Toggle each habit. HabitFlow fires a browser notification at your set time each day. Click "Allow" when your browser asks.
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" id="navToday" onclick="switchView('today')"><span class="nav-icon">📅</span>Today</button>
+    <button class="nav-btn" id="navAnalytics" onclick="switchView('analytics')"><span class="nav-icon">📊</span>Analytics</button>
+    <button class="nav-btn" id="navReminders" onclick="switchView('reminders')"><span class="nav-icon">🔔</span>Reminders</button>
+  </nav>
+</div>
+
+<!-- ADD HABIT MODAL -->
+<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3>New habit</h3>
+    <div class="form-row"><label>Name</label><input type="text" id="hName" placeholder="e.g. Morning run" maxlength="40"></div>
+    <div class="form-row"><label>Icon</label><div class="emoji-grid" id="emojiGrid"></div></div>
+    <div class="form-row">
+      <label>Color</label>
+      <select id="hColor">
+        <option value="#2DD4BF">Teal</option><option value="#F59E0B">Amber</option>
+        <option value="#818CF8">Lavender</option><option value="#4ADE80">Green</option>
+        <option value="#F87171">Coral</option><option value="#38BDF8">Sky</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Reminder time</label><input type="time" id="hReminder" value="08:00"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="addHabit()">Save habit</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  🔧 STEP 1: Paste your Supabase credentials here
+//  Get them from: supabase.com → your project → Settings → API
+// ══════════════════════════════════════════════════════════
+const SUPABASE_URL  = 'https://xbofggunamddpqweyyps.supabase.co';   // looks like: https://xxxx.supabase.co
+const SUPABASE_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhib2ZnZ3VuYW1kZHBxd2V5eXBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0NTQ3MTMsImV4cCI6MjA5NzAzMDcxM30.QOpRE25l5xIAcKJVW9xJYuLvsveLtttyOQ8Ql2Jgs4w'; // long string starting with eyJ...
+
+// ── detect if still placeholder ──
+const IS_READY = !SUPABASE_URL.includes('YOUR_');
+
+const EMOJIS = ['🏃','🧘','📚','💪','🥗','💧','🎯','✍️','🛌','🧠','🎨','🎸','🌿','🏋️','🚴','☀️','🍎','🎵'];
+let sb, currentUser, habits=[], checkins={}, selEmoji='🎯', lineChart, barChart, deferredPrompt;
+
+// ── helpers ──
+const today = ()=> new Date().toISOString().split('T')[0];
+const daysAgo = n=>{ const d=new Date(); d.setDate(d.getDate()-n); return d.toISOString().split('T')[0]; };
+const dateLabel = n=>{ const d=new Date(); d.setDate(d.getDate()-n); return d.toLocaleDateString('en',{month:'short',day:'numeric'}); };
+const esc = s=>{ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; };
+const setSyncing = on=>{ document.getElementById('syncDot').className='sync-dot'+(on?' syncing':''); };
+const showToast = msg=>{ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); };
+
+// ══════════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════════
+if (!IS_READY) {
+  // Show setup banner, skip auth
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('setupBanner').style.display='block';
+  startOfflineMode();
+} else {
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  initAuth();
+}
+
+// ══════════════════════════════════════════════════════════
+//  AUTH  — simple email/password, Supabase handles everything
+// ══════════════════════════════════════════════════════════
+function initAuth() {
+  // check if already logged in
+  sb.auth.getSession().then(({ data })=>{
+    if (data.session) onLogin(data.session.user);
+  });
+  // listen for login/logout events
+  sb.auth.onAuthStateChange((event, session)=>{
+    if (session) onLogin(session.user);
+    else onLogout();
+  });
+}
+
+function showTab(tab) {
+  document.getElementById('formLogin').style.display  = tab==='login'  ? 'block':'none';
+  document.getElementById('formSignup').style.display = tab==='signup' ? 'block':'none';
+  document.getElementById('tabLogin').className  = 'auth-tab'+(tab==='login'  ? ' active':'');
+  document.getElementById('tabSignup').className = 'auth-tab'+(tab==='signup' ? ' active':'');
+}
+
+async function signIn() {
+  const email=document.getElementById('loginEmail').value.trim();
+  const pass =document.getElementById('loginPass').value;
+  const btn=document.getElementById('loginBtn');
+  const err=document.getElementById('loginErr');
+  if(!email||!pass){err.textContent='Please fill in both fields.';return;}
+  btn.disabled=true; btn.textContent='Signing in…'; err.textContent='';
+  const {error}=await sb.auth.signInWithPassword({email,password:pass});
+  btn.disabled=false; btn.textContent='Sign in';
+  if(error) err.textContent=error.message;
+}
+
+async function signUp() {
+  const email=document.getElementById('signupEmail').value.trim();
+  const pass =document.getElementById('signupPass').value;
+  const btn=document.getElementById('signupBtn');
+  const err=document.getElementById('signupErr');
+  if(!email||!pass){err.textContent='Please fill in both fields.';return;}
+  if(pass.length<6){err.textContent='Password must be at least 6 characters.';return;}
+  btn.disabled=true; btn.textContent='Creating account…'; err.textContent='';
+  const {error}=await sb.auth.signUp({email,password:pass});
+  btn.disabled=false; btn.textContent='Create account';
+  if(error) err.textContent=error.message;
+  else err.style.color='var(--green)', err.textContent='✅ Account created! Check your email to confirm, then sign in.';
+}
+
+async function doSignOut() {
+  await sb.auth.signOut();
+}
+
+function onLogin(user) {
+  currentUser=user;
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('appShell').style.display='flex';
+  document.getElementById('userEmail').textContent=user.email;
+  document.getElementById('dateLabel').textContent=
+    new Date().toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
+  loadData();
+}
+function onLogout() {
+  currentUser=null; habits=[]; checkins={};
+  document.getElementById('appShell').style.display='none';
+  document.getElementById('authScreen').style.display='flex';
+}
+
+// ══════════════════════════════════════════════════════════
+//  DATA  — Supabase tables: habits + checkins
+// ══════════════════════════════════════════════════════════
+async function loadData() {
+  setSyncing(true);
+  // load habits
+  const {data:h}=await sb.from('habits').select('*').eq('user_id',currentUser.id).order('created_at');
+  habits=h||[];
+  // load last 14 days of checkins
+  const dates=Array.from({length:15},(_,i)=>daysAgo(i));
+  const {data:c}=await sb.from('checkins').select('*')
+    .eq('user_id',currentUser.id).in('date',dates);
+  checkins={};
+  (c||[]).forEach(row=>{ if(!checkins[row.date]) checkins[row.date]={}; checkins[row.date][row.habit_id]=true; });
+  setSyncing(false);
+  renderToday();
+}
+
+async function addHabit() {
+  const name=document.getElementById('hName').value.trim();
+  if(!name){showToast('Give your habit a name!');return;}
+  const habit={
+    user_id:currentUser.id, name,
+    icon:selEmoji, color:document.getElementById('hColor').value,
+    reminder:document.getElementById('hReminder').value, reminder_on:true
+  };
+  closeModal(); setSyncing(true);
+  const {data,error}=await sb.from('habits').insert(habit).select().single();
+  setSyncing(false);
+  if(error){showToast('❌ Error: '+error.message);return;}
+  habits.push(data);
+  renderToday(); showToast('✅ Habit saved!');
+  scheduleReminder(data);
+}
+
+async function deleteHabit(id) {
+  if(!confirm('Delete this habit?'))return;
+  setSyncing(true);
+  await sb.from('habits').delete().eq('id',id).eq('user_id',currentUser.id);
+  await sb.from('checkins').delete().eq('habit_id',id).eq('user_id',currentUser.id);
+  setSyncing(false);
+  habits=habits.filter(h=>h.id!==id);
+  renderToday(); showToast('🗑 Habit removed');
+}
+
+async function toggleCheckin(habitId) {
+  const t=today();
+  if(!checkins[t])checkins[t]={};
+  const wasChecked=!!checkins[t][habitId];
+  checkins[t][habitId]=!wasChecked; // optimistic update
+  renderToday();
+  setSyncing(true);
+  if(!wasChecked) {
+    // check in
+    await sb.from('checkins').upsert({user_id:currentUser.id,habit_id:habitId,date:t},{onConflict:'user_id,habit_id,date'});
+  } else {
+    // un-check
+    await sb.from('checkins').delete().eq('user_id',currentUser.id).eq('habit_id',habitId).eq('date',t);
+    checkins[t][habitId]=false;
+  }
+  setSyncing(false);
+}
+
+async function toggleReminder(habitId) {
+  const h=habits.find(h=>h.id===habitId); if(!h)return;
+  h.reminder_on=!h.reminder_on;
+  renderReminders();
+  await sb.from('habits').update({reminder_on:h.reminder_on}).eq('id',habitId).eq('user_id',currentUser.id);
+  showToast(h.reminder_on?'🔔 Reminder on':'🔕 Reminder off');
+  if(h.reminder_on) scheduleReminder(h);
+}
+
+// ══════════════════════════════════════════════════════════
+//  RENDER
+// ══════════════════════════════════════════════════════════
+function calcStreak(id) {
+  let s=0; const d=new Date();
+  while(s<366){
+    const k=d.toISOString().split('T')[0];
+    if(checkins[k]&&checkins[k][id])s++;
+    else if(k!==today())break;
+    d.setDate(d.getDate()-1);
+  }
+  return s;
+}
+function weekDots(id){
+  return Array.from({length:7},(_,i)=>{
+    const k=daysAgo(6-i);
+    return{done:!!(checkins[k]&&checkins[k][id]),isToday:i===6};
+  });
+}
+
+function renderToday(){
+  const t=today(), tc=checkins[t]||{};
+  const done=habits.filter(h=>tc[h.id]).length;
+  const pct=habits.length?Math.round(done/habits.length*100):0;
+  document.getElementById('ringLabel').textContent=pct+'%'; drawRing(pct);
+  let best=0; habits.forEach(h=>{const s=calcStreak(h.id);if(s>best)best=s;});
+  document.getElementById('bestStreak').textContent=best;
+  const list=document.getElementById('habitsList');
+  if(!habits.length){
+    list.innerHTML='<div class="empty-state"><div class="empty-icon">🌱</div><p>No habits yet.<br>Tap <strong>+ Add</strong> to start.</p></div>';
+    return;
+  }
+  list.innerHTML='';
+  habits.forEach(h=>{
+    const chk=!!tc[h.id], streak=calcStreak(h.id);
+    const dots=weekDots(h.id).map(d=>`<div class="week-dot${d.done?' done':''}${d.isToday?' today':''}"></div>`).join('');
+    const card=document.createElement('div');
+    card.className='habit-card'+(chk?' done':'');
+    card.innerHTML=`
+      <div class="habit-icon" style="background:${h.color}22">${h.icon}</div>
+      <div style="flex:1;min-width:0">
+        <div class="habit-name">${esc(h.name)}</div>
+        <div class="habit-meta"><span class="streak-badge">🔥 ${streak}d</span><span>${h.reminder||''}</span></div>
+        <div class="week-dots">${dots}</div>
+      </div>
+      <button class="del-btn" onclick="deleteHabit('${h.id}')">✕</button>
+      <button class="check-btn${chk?' checked':''}" onclick="toggleCheckin('${h.id}')">${chk?'✓':'○'}</button>`;
+    list.appendChild(card);
+  });
+}
+
+function drawRing(pct){
+  const c=document.getElementById('ringChart'); if(!c)return;
+  const ctx=c.getContext('2d'), dpr=devicePixelRatio||1;
+  c.width=68*dpr; c.height=68*dpr; c.style.width='68px'; c.style.height='68px';
+  ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,68,68);
+  ctx.beginPath(); ctx.arc(34,34,26,0,Math.PI*2); ctx.strokeStyle='#334155'; ctx.lineWidth=6; ctx.stroke();
+  if(pct>0){ctx.beginPath();ctx.arc(34,34,26,-Math.PI/2,-Math.PI/2+Math.PI*2*(pct/100));ctx.strokeStyle='#2DD4BF';ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke();}
+}
+
+function renderAnalytics(){
+  const t=today(),tc=checkins[t]||{};
+  const done=habits.filter(h=>tc[h.id]).length;
+  let sum=0,cnt=0;
+  for(let i=0;i<7;i++){const k=daysAgo(i);habits.forEach(h=>{sum+=(checkins[k]||{})[h.id]?1:0;cnt++;});}
+  document.getElementById('aSTotal').textContent=habits.length;
+  document.getElementById('aSDone').textContent=done;
+  document.getElementById('aSRate').textContent=cnt?Math.round(sum/cnt*100)+'%':'0%';
+  const labels=[],data=[];
+  for(let i=13;i>=0;i--){labels.push(dateLabel(i));const k=daysAgo(i);data.push(habits.filter(h=>(checkins[k]||{})[h.id]).length);}
+  if(lineChart)lineChart.destroy();
+  lineChart=new Chart(document.getElementById('lineChart'),{type:'line',data:{labels,datasets:[{label:'Done',data,borderColor:'#2DD4BF',backgroundColor:'rgba(45,212,191,0.1)',tension:0.4,fill:true,pointBackgroundColor:'#2DD4BF',pointRadius:3,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#64748B',font:{size:10},maxRotation:45},grid:{color:'rgba(51,65,85,0.5)'}},y:{ticks:{color:'#64748B',font:{size:10},stepSize:1},grid:{color:'rgba(51,65,85,0.5)'},min:0}}}});
+  if(!habits.length){if(barChart)barChart.destroy();return;}
+  const bd=habits.map(h=>{let d=0;for(let i=0;i<14;i++)if((checkins[daysAgo(i)]||{})[h.id])d++;return Math.round(d/14*100);});
+  if(barChart)barChart.destroy();
+  barChart=new Chart(document.getElementById('barChart'),{type:'bar',data:{labels:habits.map(h=>h.icon+' '+h.name.slice(0,12)),datasets:[{data:bd,backgroundColor:habits.map(h=>h.color+'99'),borderColor:habits.map(h=>h.color),borderWidth:1.5,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{max:100,ticks:{color:'#64748B',font:{size:10},callback:v=>v+'%'},grid:{color:'rgba(51,65,85,0.5)'}},y:{ticks:{color:'#94A3B8',font:{size:11}},grid:{display:false}}}}});
+}
+
+function renderReminders(){
+  const c=document.getElementById('remindersList');
+  if(!habits.length){c.innerHTML='<div class="empty-state"><div class="empty-icon">🔔</div><p>Add habits first.</p></div>';return;}
+  c.innerHTML='';
+  habits.forEach(h=>{
+    const on=h.reminder_on!==false;
+    const card=document.createElement('div'); card.className='reminder-card';
+    card.innerHTML=`<div style="font-size:20px">${h.icon}</div><div style="flex:1"><div style="font-size:14px;font-weight:500">${esc(h.name)}</div><div style="font-size:11px;color:var(--text3)">Daily at ${h.reminder||'08:00'}</div></div><span style="background:var(--lavender);color:#1e1b4b;border-radius:20px;padding:3px 9px;font-size:11px;font-weight:600">${on?'ON':'OFF'}</span><button class="toggle-sw ${on?'on':'off'}" onclick="toggleReminder('${h.id}')"><div class="toggle-knob"></div></button>`;
+    c.appendChild(card);
+  });
+}
+
+function switchView(v){
+  document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(el=>el.classList.remove('active'));
+  document.getElementById('view'+v[0].toUpperCase()+v.slice(1)).classList.add('active');
+  document.getElementById('nav'+v[0].toUpperCase()+v.slice(1)).classList.add('active');
+  if(v==='analytics')renderAnalytics();
+  if(v==='reminders')renderReminders();
+}
+
+function openModal(){
+  document.getElementById('hName').value=''; buildEmojiGrid();
+  document.getElementById('modalBg').classList.add('open');
+  setTimeout(()=>document.getElementById('hName').focus(),300);
+}
+function closeModal(){document.getElementById('modalBg').classList.remove('open');}
+function buildEmojiGrid(){
+  const g=document.getElementById('emojiGrid'); g.innerHTML='';
+  EMOJIS.forEach(em=>{const b=document.createElement('button');b.className='emoji-opt'+(em===selEmoji?' sel':'');b.textContent=em;b.onclick=()=>{selEmoji=em;buildEmojiGrid();};g.appendChild(b);});
+}
+
+function scheduleReminder(h){
+  if(typeof Notification==='undefined'||!h.reminder_on)return;
+  if(Notification.permission==='default'){Notification.requestPermission().then(p=>{if(p==='granted')scheduleReminder(h);});return;}
+  if(Notification.permission!=='granted')return;
+  const [hh,mm]=(h.reminder||'08:00').split(':').map(Number);
+  const next=new Date(); next.setHours(hh,mm,0,0);
+  if(next<=new Date())next.setDate(next.getDate()+1);
+  setTimeout(()=>{try{new Notification(`Time to: ${h.name}!`,{body:'Check it off in HabitFlow 🔥',icon:'icons/icon-192.png'});}catch(e){}},Math.min(next-new Date(),2147483647));
+}
+
+// offline banner
+window.addEventListener('online', ()=>document.getElementById('offline-banner').style.display='none');
+window.addEventListener('offline',()=>document.getElementById('offline-banner').style.display='block');
+
+// service worker
+if('serviceWorker'in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// ══════════════════════════════════════════════════════════
+//  OFFLINE / DEMO MODE (when Supabase not configured yet)
+// ══════════════════════════════════════════════════════════
+function startOfflineMode(){
+  document.getElementById('appShell').style.display='flex';
+  document.getElementById('dateLabel').textContent=
+    new Date().toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
+  document.querySelector('.user-info').innerHTML='<span style="font-size:11px;color:var(--amber);border:1px solid var(--amber);border-radius:20px;padding:3px 10px">Demo mode</span>';
+  const raw=JSON.parse(localStorage.getItem('hf_demo')||'{"habits":[],"checkins":{}}');
+  habits=raw.habits; checkins=raw.checkins;
+  const save=()=>localStorage.setItem('hf_demo',JSON.stringify({habits,checkins}));
+  window.addHabit=async function(){
+    const name=document.getElementById('hName').value.trim(); if(!name){showToast('Give it a name!');return;}
+    const h={id:Date.now().toString(),name,icon:selEmoji,color:document.getElementById('hColor').value,reminder:document.getElementById('hReminder').value,reminder_on:true};
+    habits.push(h); save(); closeModal(); renderToday(); showToast('✅ Added!');
+  };
+  window.deleteHabit=async function(id){if(!confirm('Delete?'))return;habits=habits.filter(h=>h.id!==id);save();renderToday();};
+  window.toggleCheckin=async function(id){const t=today();if(!checkins[t])checkins[t]={};checkins[t][id]=!checkins[t][id];save();renderToday();};
+  window.toggleReminder=async function(id){const h=habits.find(h=>h.id===id);if(h){h.reminder_on=!h.reminder_on;save();}renderReminders();};
+  window.doSignOut=()=>showToast('Configure Supabase to enable sign-out');
+  renderToday();
+}
+</script>
+</body>
+</html>
